@@ -89,7 +89,17 @@ A timeprofiler object is instantiated from each class with a start time, an end 
         datetime.datetime(2015, 1, 20, 2, 0)
     )
 
-The houly fractions are then accessed like in the following:
+For the built-in WRAP daily fractions, use `WrapTimeProfiler(start, end)`
+from `timeprofile.static`. For your own fractions, use
+`CustomTimeProfiler(start, end, hourly_fractions)`. Supply a mapping for
+`area_fraction`, `flaming`, `smoldering` and `residual`, with fractions
+summing to one for each field. A 24-element series is indexed by local
+hour of day. Other series must cover the hours in the time window.
+
+`StaticTimeProfiler` still accepts both forms. The explicit custom class
+rejects missing or empty fractions to avoid accidentally using the WRAP profile.
+
+Access the hourly fractions through the `hourly_fractions` attribute.
 
     feps_profiler.hourly_fractions
     static_profiler.hourly_fractions

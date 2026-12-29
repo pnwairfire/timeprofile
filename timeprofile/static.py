@@ -16,6 +16,8 @@ from . import BaseTimeProfiler, InvalidStartEndTimesError
 
 __all__ = [
     'StaticTimeProfiler',
+    'WrapTimeProfiler',
+    'CustomTimeProfiler',
     'InvalidHourlyFractionsError'
 ]
 
@@ -75,9 +77,22 @@ class StaticTimeProfiler(BaseTimeProfiler):
            Whenever len(hourly_fractions) == 24 (regardless of the start/end),
            the local hour of day is used as the index to hourly_fractions.
         """
-        # _compute_hourly_fractions will set self.start_hour, self.end_hour,
-        # and self.hourly_fractions
+        # Preserve the original constructor, including its empty-mapping default.
+        if hourly_fractions:
+            self._init_custom(local_start_time, local_end_time, hourly_fractions)
+        else:
+            self._init_wrap(local_start_time, local_end_time)
+
+    def _init_wrap(self, local_start_time, local_end_time):
         self._set_times(local_start_time, local_end_time)
+        self._compute_hourly_fractions(self.DEFAULT_DAILY_HOURLY_FRACTIONS)
+
+    def _init_custom(self, local_start_time, local_end_time, hourly_fractions):
+        self._set_times(local_start_time, local_end_time)
+        if not hourly_fractions:
+            raise InvalidHourlyFractionsError("Custom hourly fractions are required")
+        num_hours = (self.end_hour - self.start_hour) // self.ONE_HOUR + 1
+        self._validate_hourly_fractions(num_hours, hourly_fractions)
         self._compute_hourly_fractions(hourly_fractions)
 
     ##
@@ -135,12 +150,6 @@ class StaticTimeProfiler(BaseTimeProfiler):
          - hourly_fractions --
         """
 
-        # TODO: use math.ceil instead of int? (should have divided evenly, so prob not)
-        num_hours = int((self.end_hour - self.start_hour).total_seconds() / 3600) + 1
-        self._validate_hourly_fractions(num_hours, hourly_fractions)
-
-        hourly_fractions = hourly_fractions or self.DEFAULT_DAILY_HOURLY_FRACTIONS
-
         # TODO: if more efficient, iterate by phase within the while loop
         new_hourly_fractions = {}
         for p in self.FIELDS:
@@ -164,3 +173,17 @@ class StaticTimeProfiler(BaseTimeProfiler):
             new_hourly_fractions[p] = [x / total for x in r]
 
         self.hourly_fractions = new_hourly_fractions
+
+
+class WrapTimeProfiler(StaticTimeProfiler):
+    """Apply the built-in WRAP daily profile to a local time window."""
+
+    def __init__(self, local_start_time, local_end_time):
+        self._init_wrap(local_start_time, local_end_time)
+
+
+class CustomTimeProfiler(StaticTimeProfiler):
+    """Apply caller-provided daily or per-hour fractions, without a fallback."""
+
+    def __init__(self, local_start_time, local_end_time, hourly_fractions):
+        self._init_custom(local_start_time, local_end_time, hourly_fractions)

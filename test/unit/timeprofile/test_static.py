@@ -8,6 +8,8 @@ from pytest import raises
 
 from timeprofile.static import (
     StaticTimeProfiler,
+    WrapTimeProfiler,
+    CustomTimeProfiler,
     InvalidHourlyFractionsError
 )
 
@@ -238,3 +240,33 @@ class TestStaticTimeProfiler_CustomHourlyFractions(object):
         et = datetime.datetime(2015, 1, 4, 0)
         with raises(InvalidHourlyFractionsError) as e:
             stp = StaticTimeProfiler(st, et, hourly_fractions=self.HOURLY_FRACTIONS)
+
+
+class TestExplicitStaticProfiles:
+    start = datetime.datetime(2015, 1, 1, 23, 30)
+    end = datetime.datetime(2015, 1, 2, 1, 30)
+
+    def test_wrap_matches_default_across_midnight(self):
+        expected = StaticTimeProfiler(self.start, self.end)
+        profile = WrapTimeProfiler(self.start, self.end)
+        assert profile.hourly_fractions == expected.hourly_fractions
+        assert profile.start_hour == expected.start_hour
+        assert profile.end_hour == expected.end_hour
+
+    def test_custom_daily_profile_uses_local_hour(self):
+        fractions = {k: [0.5, 0.25] + [0.0] * 21 + [0.25]
+                     for k in StaticTimeProfiler.FIELDS}
+        profile = CustomTimeProfiler(self.start, self.end, fractions)
+        for field in profile.FIELDS:
+            assert_approximately_equal([1/6, 2/3, 1/6], profile.hourly_fractions[field])
+
+    def test_custom_duration_profile_starts_at_first_fraction(self):
+        fractions = {k: [0.25, 0.25, 0.5] for k in StaticTimeProfiler.FIELDS}
+        profile = CustomTimeProfiler(self.start, self.end, fractions)
+        for field in profile.FIELDS:
+            assert_approximately_equal([0.2, 0.4, 0.4], profile.hourly_fractions[field])
+
+    def test_custom_does_not_fall_back_to_wrap(self):
+        for missing in (None, {}):
+            with raises(InvalidHourlyFractionsError):
+                CustomTimeProfiler(self.start, self.end, missing)
